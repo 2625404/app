@@ -9,9 +9,6 @@ from sklearn.preprocessing import OrdinalEncoder, FunctionTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.ensemble import HistGradientBoostingRegressor
 
-# ---------------------------------------------------------
-# 1. 페이지 기본 설정
-# ---------------------------------------------------------
 st.set_page_config(
     page_title="전국 도서관 빅데이터 도서 추천 & 수요 예측 시스템",
     page_icon="📚",
@@ -22,9 +19,6 @@ st.title("📚 전국 도서관 빅데이터 기반 지역별 맞춤형 도서 �
 st.markdown("데이터과학 머신러닝 프로젝트 | **최종 선정 모델:** `HistGradientBoostingRegressor` (Test $R^2 = 0.8546$)")
 st.divider()
 
-# ---------------------------------------------------------
-# 2. 피처 엔지니어링 & 모델 캐싱 (저장소 전체에서 CSV 자동 탐색)
-# ---------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parent
 BASE_COLS = ['지역', 'KDC_대분류', '출판사']
@@ -117,9 +111,6 @@ KDC_MAP = {
     "9.0 (역사)": "9"
 }
 
-# ---------------------------------------------------------
-# 3. 탭 구성: [Tab 1] 지역별 맞춤 추천 / [Tab 2] 신간 수요 예측 시뮬레이터
-# ---------------------------------------------------------
 tab1, tab2 = st.tabs(["🎯 지역별 맞춤형 도서 추천", "📈 도서 대출 수요 실시간 예측기"])
 
 with tab1:
@@ -127,8 +118,11 @@ with tab1:
     col1, col2, col3 = st.columns([2, 2, 1])
 
     regions = sorted(full_catalog['지역'].dropna().unique().tolist())
+    top_region = full_catalog['지역'].value_counts().index[0]
+    default_idx = regions.index(top_region) if top_region in regions else 0
+
     with col1:
-        selected_region = st.selectbox("📍 지역 선택", regions, index=0)
+        selected_region = st.selectbox("📍 지역 선택", regions, index=default_idx)
     with col2:
         selected_kdc_label = st.selectbox("📖 KDC 주제 분류 선택", list(KDC_MAP.keys()), index=0)
     with col3:
@@ -139,7 +133,7 @@ with tab1:
 
     sub = full_catalog[full_catalog['지역'].astype(str) == selected_region].copy()
     if kdc_val is not None:
-        sub = sub[sub['KDC_대분류'].astype(str).str.startswith(kdc_val)]
+        sub = sub[sub['KDC_대분류'].astype(str).str.strip().str.startswith(kdc_val)]
 
     if len(sub) >= top_n:
         sub['추천_종합점수'] = (0.5 * sub['대출건수'] + 0.5 * sub['예측_수요점수']).round(1)
@@ -148,12 +142,19 @@ with tab1:
     else:
         pool = full_catalog.drop_duplicates(subset=['서명']).copy()
         if kdc_val is not None:
-            pool = pool[pool['KDC_대분류'].astype(str).str.startswith(kdc_val)]
+            filtered_pool = pool[pool['KDC_대분류'].astype(str).str.strip().str.startswith(kdc_val)]
+            if len(filtered_pool) > 0:
+                pool = filtered_pool
+                mode_msg = f"💡 **{selected_region}** 지역의 해당 분류 데이터가 부족하여 **Cold-Start AI 수요 예측 모드**로 추천합니다."
+            else:
+                mode_msg = f"ℹ️ 해당 KDC 분류의 등록 도서가 없어 **{selected_region}** 지역 기준 전체 인기 도서 AI 수요 예측 결과로 대체 추천합니다."
+        else:
+            mode_msg = f"💡 **{selected_region}** 지역의 데이터가 부족하여 **Cold-Start AI 수요 예측 모드**로 추천합니다."
+
         pool['지역'] = selected_region
         pool['예측_수요점수'] = np.clip(model.predict(pool.drop(columns=['대출건수', '예측_수요점수'], errors='ignore')), 0, None)
         pool['추천_종합점수'] = pool['예측_수요점수'].round(1)
         rec_df = pool.sort_values('추천_종합점수', ascending=False).head(top_n)
-        mode_msg = f"💡 **{selected_region}** 지역의 해당 분류 데이터가 부족하여 **Cold-Start AI 수요 예측 모드**로 추천합니다."
 
     elapsed = time.time() - start_time
     st.info(f"{mode_msg} (응답 시간: **{elapsed:.3f}초**)")
@@ -174,7 +175,7 @@ with tab2:
     c1, c2 = st.columns(2)
     with c1:
         in_title = st.text_input("도서명 (서명)", value="작별하지 않는다 :한강 장편소설")
-        in_region = st.selectbox("입고 예정 지역", regions, key="pred_region")
+        in_region = st.selectbox("입고 예정 지역", regions, index=default_idx, key="pred_region")
         in_publisher = st.text_input("출판사", value="문학동네")
     with c2:
         in_kdc = st.selectbox("KDC 대분류", [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0], index=8)
