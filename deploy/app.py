@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import time
+from pathlib import Path
 from sklearn.pipeline import make_pipeline
 from sklearn.compose import ColumnTransformer, make_column_selector
 from sklearn.preprocessing import OrdinalEncoder, FunctionTransformer
@@ -22,8 +23,9 @@ st.markdown("데이터과학 머신러닝 프로젝트 | **최종 선정 모델:
 st.divider()
 
 # ---------------------------------------------------------
-# 2. 피처 엔지니어링 & 모델 캐싱 (2초 이내 실시간 추론 보장)
+# 2. 피처 엔지니어링 & 모델 캐싱 (경로 자동 인식)
 # ---------------------------------------------------------
+BASE_DIR = Path(__file__).resolve().parent
 BASE_COLS = ['지역', 'KDC_대분류', '출판사']
 
 def add_features(raw_d):
@@ -54,8 +56,11 @@ def add_features(raw_d):
 
 @st.cache_resource
 def load_data_and_train():
-    train_df = pd.read_csv('Data/train_dataset.csv', encoding='utf-8-sig').dropna(subset=['대출건수'])
-    test_df = pd.read_csv('Data/test_dataset.csv', encoding='utf-8-sig').dropna(subset=['대출건수'])
+    train_path = BASE_DIR / 'Data' / 'train_dataset.csv'
+    test_path = BASE_DIR / 'Data' / 'test_dataset.csv'
+
+    train_df = pd.read_csv(train_path, encoding='utf-8-sig').dropna(subset=['대출건수'])
+    test_df = pd.read_csv(test_path, encoding='utf-8-sig').dropna(subset=['대출건수'])
 
     X_train = train_df.drop(columns=['대출건수'])
     y_train = train_df['대출건수'].to_numpy()
@@ -85,7 +90,6 @@ def load_data_and_train():
 with st.spinner("머신러닝 모델 및 도서관 빅데이터 로딩 중..."):
     model, full_catalog = load_data_and_train()
 
-# KDC 대분류 매핑 안내
 KDC_MAP = {
     "전체": None,
     "0.0 (총류)": "0",
@@ -146,7 +150,6 @@ with tab1:
     display_df.index = display_df.index + 1
     st.dataframe(display_df, use_container_width=True)
 
-    # 추천 점수 시각화 차트
     st.markdown("#### 📊 추천 도서별 AI 예측 수요 vs 추천 종합점수 비교")
     chart_df = display_df.set_index('서명')[['예측_수요점수', '추천_종합점수']]
     st.bar_chart(chart_df)
