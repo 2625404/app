@@ -23,10 +23,18 @@ st.markdown("데이터과학 머신러닝 프로젝트 | **최종 선정 모델:
 st.divider()
 
 # ---------------------------------------------------------
-# 2. 피처 엔지니어링 & 모델 캐싱 (경로 자동 인식)
+# 2. 피처 엔지니어링 & 모델 캐싱 (저장소 전체에서 CSV 자동 탐색)
 # ---------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
+REPO_ROOT = BASE_DIR.parent
 BASE_COLS = ['지역', 'KDC_대분류', '출판사']
+
+def find_csv(filename):
+    for root in [BASE_DIR, REPO_ROOT]:
+        matches = list(root.rglob(filename))
+        if matches:
+            return matches[0]
+    return None
 
 def add_features(raw_d):
     d = raw_d[[c for c in BASE_COLS if c in raw_d.columns]].copy()
@@ -56,8 +64,13 @@ def add_features(raw_d):
 
 @st.cache_resource
 def load_data_and_train():
-    train_path = BASE_DIR / 'Data' / 'train_dataset.csv'
-    test_path = BASE_DIR / 'Data' / 'test_dataset.csv'
+    train_path = find_csv('train_dataset.csv')
+    test_path = find_csv('test_dataset.csv')
+
+    if train_path is None or test_path is None:
+        all_files = [str(p.relative_to(REPO_ROOT)) for p in REPO_ROOT.rglob('*') if p.is_file()]
+        st.error(f"CSV 데이터 파일을 찾을 수 없습니다. 현재 GitHub 저장소 파일 목록: {all_files}")
+        st.stop()
 
     train_df = pd.read_csv(train_path, encoding='utf-8-sig').dropna(subset=['대출건수'])
     test_df = pd.read_csv(test_path, encoding='utf-8-sig').dropna(subset=['대출건수'])
